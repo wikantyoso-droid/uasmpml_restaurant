@@ -1,0 +1,75 @@
+# Tahap 4: Evaluasi Model dengan Confusion Matrix
+import pandas as pd
+import pickle
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OrdinalEncoder, OneHotEncoder, StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import confusion_matrix, classification_report, accuracy_score
+
+# ===== 1. Load Dataset =====
+df = pd.read_csv("restaurant_menu_optimization_data.csv").dropna()
+
+# ===== 2. Encode Target =====
+ordinal_enc = OrdinalEncoder(categories=[['Low', 'Medium', 'High']])
+df['Profitability'] = ordinal_enc.fit_transform(df[['Profitability']])
+
+# ===== 3. One-Hot Encoding untuk MenuCategory =====
+ohe = OneHotEncoder(drop='first', sparse_output=False)
+menu_cat_encoded = ohe.fit_transform(df[['MenuCategory']])
+menu_cat_df = pd.DataFrame(menu_cat_encoded, columns=ohe.get_feature_names_out(['MenuCategory']))
+
+# ===== 4. Gabung Fitur =====
+X = pd.concat([df[['Price']].reset_index(drop=True), menu_cat_df.reset_index(drop=True)], axis=1)
+y = df['Profitability']
+
+# ===== 5. Standardisasi Price =====
+scaler = StandardScaler()
+X[['Price']] = scaler.fit_transform(X[['Price']])
+
+# ===== 6. Split Data =====
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+# ===== 7. Model yang diuji =====
+models = {
+    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Random Forest": RandomForestClassifier(),
+    "Decision Tree": DecisionTreeClassifier()
+}
+
+# ===== 8. Loop evaluasi =====
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+
+    # Confusion Matrix
+    cm = confusion_matrix(y_test, y_pred)
+    acc = accuracy_score(y_test, y_pred)
+
+    plt.figure(figsize=(5,4))
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', 
+                xticklabels=['Low','Medium','High'], 
+                yticklabels=['Low','Medium','High'])
+    plt.title(f"Confusion Matrix: {name}\nAkurasi: {acc:.2f}")
+    plt.ylabel('True Label')
+    plt.xlabel('Predicted Label')
+    plt.show()
+
+    print(f"\n{name}")
+    print("Akurasi:", acc)
+    print(classification_report(y_test, y_pred, target_names=['Low','Medium','High']))
+
+# ===== 9. Simpan model terbaik (contoh: Random Forest) =====
+best_model = RandomForestClassifier()
+best_model.fit(X_train, y_train)
+pickle.dump(best_model, open("model.pkl", "wb"))
+pickle.dump(scaler, open("scaler.pkl", "wb"))
+pickle.dump(ohe, open("ohe.pkl", "wb"))
+pickle.dump(ordinal_enc, open("ordinal_enc.pkl", "wb"))
+
+print("\n✅ Model terbaik (Random Forest) berhasil disimpan sebagai 'model.pkl'")
